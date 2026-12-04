@@ -85,7 +85,7 @@ function M.setup()
       return {
         request = function(method, params, callback, _)
           if closing then return false, nil end
-          if method == vim.lsp.protocol.Methods.initialize then
+          if method == "initialize" then
             callback(nil, {
               capabilities = {
                 completionProvider = {
@@ -93,13 +93,13 @@ function M.setup()
                 },
               },
             }, 1)
-          elseif method == vim.lsp.protocol.Methods.textDocument_completion then
+          elseif method == "textDocument/completion" then
             local bufnr = (params and params.textDocument and params.textDocument.uri)
                 and vim.uri.to_buf(params.textDocument.uri)
                 or vim.api.nvim_get_current_buf()
             local items = get_snippet_items(vim.bo[bufnr].filetype)
             callback(nil, { isIncomplete = false, items = items }, 1)
-          elseif method == vim.lsp.protocol.Methods.shutdown then
+          elseif method == "shutdown" then
             callback(nil, nil, 1)
           else
             return false, nil
