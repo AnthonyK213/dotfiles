@@ -105,15 +105,11 @@ require("nviq.appl.autopair").setup {
 
 -- Commenting
 
-vim.keymap.set("n", "<leader>kc", function()
-  return require("vim._comment").operator() .. "_"
-end, { expr = true, desc = "Toggle comment line" })
+vim.keymap.set("n", "<leader>kc", "gcc", { remap = true, desc = "Toggle comment line" })
 
 vim.keymap.set("n", "<leader>ku", function() end)
 
-vim.keymap.set("x", "<leader>kc", function()
-  return require("vim._comment").operator()
-end, { expr = true, desc = "Toggle comment" })
+vim.keymap.set("x", "<leader>kc", "gc", { remap = true, desc = "Toggle comment" })
 
 vim.keymap.set("x", "<leader>ku", function() end)
 
