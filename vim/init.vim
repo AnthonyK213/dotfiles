@@ -38,6 +38,10 @@ set confirm
 set nomodeline nomodelineexpr
 set mouse=nvic
 
+if exists("+termguicolors")
+  set termguicolors
+endif
+
 " Keymaps
 
 let g:mapleader = " "
@@ -70,7 +74,7 @@ nn <leader>bn <Cmd>bn<CR>
 nn <leader>bp <Cmd>bp<CR>
 nn <leader>bh <Cmd>noh<CR>
 
-nn <leader>fb :buffer<space>
+nn <silent> <leader>bg <Cmd>let &bg = &bg ==# "dark" ? "light" : "dark"<CR>
 
 " netrw
 
@@ -91,3 +95,41 @@ augroup VimrcNetrw
   au FileType netrw setlocal nobuflisted bufhidden=wipe
   au FileType netrw nn <buffer> <leader>op <Cmd>Rexplore<CR>
 augroup END
+
+" Search
+
+function! s:Grep() abort
+  let query = input("Grep: ")
+  if empty(query)
+    return
+  endif
+
+  if executable("rg")
+    let cmd = "rg --vimgrep --hidden -g " . shellescape("!.git/*") . " -i -f - -- ."
+    let lines = systemlist(cmd, query . "\n")
+    if v:shell_error > 1
+      echoerr "rg search failed"
+      return
+    endif
+    call setqflist([], " ", {"lines": lines, "efm": "%f:%l:%c:%m", "title": "Grep: " . query})
+  else
+    " Escape slashes preceded by zero or an even number of backslashes.
+    let pattern = substitute(query, '\\\@<!\%(\\\\\)*\zs/', '\\/', "g")
+    try
+      execute "silent vimgrep /\\v" . pattern . "/j **/*"
+    catch /^Vim\%((\a\+)\)\=:E480:/
+      cwindow
+      echomsg "Nothing found"
+      return
+    endtry
+  endif
+
+  cwindow
+  if empty(getqflist())
+    echomsg "Nothing found"
+  endif
+endfunction
+
+nn <leader>fb :buffer<space>
+nn <leader>ff :edit<space>**/
+nn <silent> <leader>fg <Cmd>call <SID>Grep()<CR>
