@@ -25,12 +25,22 @@ local _recipe_table = {
       cmd = { "clang", "gcc" },
       args = { "${file_name}", "-o", "${prod_name}" },
       product = true,
+    },
+    msvc = {
+      cmd = "cl",
+      args = { "${file_name}", "/Fe${prod_name}" },
+      product = true,
     }
   },
   cpp = {
     {
       cmd = { "clang++", "g++" },
       args = { "${file_name}", "-o", "${prod_name}" },
+      product = true,
+    },
+    msvc = {
+      cmd = "cl",
+      args = { "/EHsc", "${file_name}", "/Fe${prod_name}" },
       product = true,
     }
   },
@@ -122,21 +132,24 @@ end
 ---@param arg_map nviq.appl.run.Args
 ---@return string?
 local function extract_cmd_arg(arg, arg_map)
-  local arg_name = arg:match("^%${(.+)}$")
-  if not arg_name then
-    return arg
-  end
-  local cmd_arg = arg_map[arg_name]
-  if type(cmd_arg) == "string" then
-    return cmd_arg
-  end
-  if arg_name == "prod_name" then
-    local prod_name = vim.fn.strftime("nviq_run_%Y%m%d%H%M%S")
-    if lib.has_win() then
-      prod_name = prod_name .. ".exe"
+  local has_unknown_arg = false
+  local cmd_arg = arg:gsub("%${([^{}]+)}", function(arg_name)
+    local value = arg_map[arg_name]
+    if type(value) == "string" then
+      return value
     end
-    arg_map.prod_name = prod_name
-    return prod_name
+    if arg_name == "prod_name" then
+      local prod_name = vim.fn.strftime("nviq_run_%Y%m%d%H%M%S")
+      if lib.has_win() then
+        prod_name = prod_name .. ".exe"
+      end
+      arg_map.prod_name = prod_name
+      return prod_name
+    end
+    has_unknown_arg = true
+  end)
+  if not has_unknown_arg then
+    return cmd_arg
   end
 end
 
@@ -186,6 +199,10 @@ function M.task_run(task, args)
   end
 
   if task.product then
+    if vim.fn.executable(cmd) == 0 then
+      lib.warn("No available compiler toolchain found")
+      return
+    end
     if not args.prod_name then return end
     autil.task.start("run.build", function()
       local result = autil.process.run(vim.list_extend({ cmd }, cmd_args), {
