@@ -23,24 +23,35 @@ local _recipe_table = {
   c = {
     {
       cmd = { "clang", "gcc" },
-      args = { "${file_name}", "-o", "${prod_name}" },
+      args = { "${file_name}", "-o", "${prod_name}/${prod_name}${prod_ext}" },
       product = true,
     },
     msvc = {
       cmd = "cl",
-      args = { "${file_name}", "/Fe${prod_name}" },
+      args = {
+        "${file_name}",
+        "/Fo${prod_name}\\${prod_name}",
+        "/Fe${prod_name}\\${prod_name}",
+        "/Fd${prod_name}\\compiler.pdb",
+      },
       product = true,
     }
   },
   cpp = {
     {
       cmd = { "clang++", "g++" },
-      args = { "${file_name}", "-o", "${prod_name}" },
+      args = { "${file_name}", "-o", "${prod_name}/${prod_name}${prod_ext}" },
       product = true,
     },
     msvc = {
       cmd = "cl",
-      args = { "/EHsc", "${file_name}", "/Fe${prod_name}" },
+      args = {
+        "/EHsc",
+        "${file_name}",
+        "/Fo${prod_name}\\${prod_name}",
+        "/Fe${prod_name}\\${prod_name}",
+        "/Fd${prod_name}\\compiler.pdb",
+      },
       product = true,
     }
   },
@@ -139,12 +150,11 @@ local function extract_cmd_arg(arg, arg_map)
       return value
     end
     if arg_name == "prod_name" then
-      local prod_name = vim.fn.strftime("nviq_run_%Y%m%d%H%M%S")
-      if lib.has_win() then
-        prod_name = prod_name .. ".exe"
-      end
-      arg_map.prod_name = prod_name
-      return prod_name
+      arg_map.prod_name = vim.fn.strftime("nviq_run_%Y%m%d%H%M%S")
+      return arg_map.prod_name
+    end
+    if arg_name == "prod_ext" then
+      return lib.has_win() and ".exe" or ""
     end
     has_unknown_arg = true
   end)
@@ -203,37 +213,34 @@ function M.task_run(task, args)
       lib.warn("No available compiler toolchain found")
       return
     end
+
     if not args.prod_name then return end
+
+    local prod_dir = vim.fs.joinpath(args.file_dir, args.prod_name)
+    if futil.is_dir(prod_dir) then
+      lib.warn("Directory " .. prod_dir .. " already exists")
+      return
+    end
+    vim.fs.mkdir(prod_dir)
+
     autil.task.start("run.build", function()
       local result = autil.process.run(vim.list_extend({ cmd }, cmd_args), {
         cwd = args.file_dir,
         text = true,
       })
-      local prod_path = vim.fs.joinpath(args.file_dir, args.prod_name)
-
-      local function clean_product()
-        if futil.is_file(prod_path) then
-          vim.fs.rm(prod_path)
-        end
-      end
+      local prod_path = vim.fs.joinpath(prod_dir, args.prod_name)
 
       if result.code == 0 then
         local run
         if lib.has_win() then
           -- Handle negative return value on Windows.
           local cmd_wrap = string.format(
-            [[".\\%s & call echo [Process exited !ERRORLEVEL!] & exit /b 0"]],
-            args.prod_name
+            [[".\\%s\\%s.exe & call echo [Process exited !ERRORLEVEL!] & exit /b 0"]],
+            args.prod_name, args.prod_name
           )
-          run = term_new({ "cmd", "/V:ON", "/c", cmd_wrap }, {
-            cwd = args.file_dir,
-            on_exit = clean_product,
-          })
+          run = term_new({ "cmd", "/V:ON", "/c", cmd_wrap }, { cwd = args.file_dir })
         else
-          run = term_new({ prod_path }, {
-            cwd = args.file_dir,
-            on_exit = clean_product,
-          })
+          run = term_new({ prod_path }, { cwd = args.file_dir })
         end
         if run then
           run:wait()
@@ -242,8 +249,12 @@ function M.task_run(task, args)
       else
         lib.warn(result.stderr or "Build failed")
       end
-      clean_product()
+    end):on_complete(function()
+      if futil.is_dir(prod_dir) then
+        vim.fs.rm(prod_dir, { recursive = true })
+      end
     end)
+
     return
   end
 
