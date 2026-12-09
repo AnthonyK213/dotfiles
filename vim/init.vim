@@ -46,6 +46,8 @@ endif
 
 let g:mapleader = " "
 
+nn <silent> <M-,> <Cmd>execute "edit " . fnameescape($MYVIMRC)<CR>
+
 cno <C-A> <C-B>
 cno <C-B> <LEFT>
 cno <C-F> <RIGHT>
@@ -69,12 +71,30 @@ nn <silent> <M-n> <Cmd>m.+1<CR>
 xn <silent> <M-p> :<C-U>exe "'<,'>move" max([line("'<") - 2, 0])<CR>gv
 xn <silent> <M-n> :<C-U>exe "'<,'>move" min([line("'>") + 1, line("$")])<CR>gv
 
+nn <M-a> ggVG
+nn <M-g> :%s/
+xn <M-g> :s/
+
+vn <M-c> "+y
+vn <M-x> "+x
+nn <M-v> "+p
+vn <M-v> "+p
+ino <M-v> <C-R>=@+<CR>
+
+nn <M-h> <C-W>h
+nn <M-j> <C-W>j
+nn <M-k> <C-W>k
+nn <M-l> <C-W>l
+
+nn <silent> <leader>bc <Cmd>cd %:p:h<CR>
 nn <leader>bd <Cmd>bd<CR>
 nn <leader>bn <Cmd>bn<CR>
 nn <leader>bp <Cmd>bp<CR>
 nn <leader>bh <Cmd>noh<CR>
 
 nn <silent> <leader>bg <Cmd>let &bg = &bg ==# "dark" ? "light" : "dark"<CR>
+
+nn <silent> <leader>cs <Cmd>setlocal spell! spelllang=en_us<CR>
 
 " netrw
 

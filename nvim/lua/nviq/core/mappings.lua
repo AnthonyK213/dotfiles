@@ -78,8 +78,11 @@ end, { desc = "Toggle background theme" })
 -- Buffer
 
 vim.keymap.set("n", "<leader>bc", function()
-  vim.api.nvim_set_current_dir(require("nviq.util.lib").buf_dir())
-  vim.cmd.pwd()
+  local dir = require("nviq.util.lib").buf_dir()
+  if require("nviq.util.f").is_dir(dir) then
+    vim.api.nvim_set_current_dir(dir)
+    vim.cmd.pwd()
+  end
 end, { desc = "Change cwd to current buffer" })
 
 vim.keymap.set("n", "<leader>bd", function()
