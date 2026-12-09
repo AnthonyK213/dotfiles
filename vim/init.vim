@@ -9,7 +9,6 @@ set ruler number cursorline hidden
 set cmdheight=1
 set scrolloff=8
 set laststatus=2
-set signcolumn=yes
 set colorcolumn=80
 set shortmess+=c
 set noshowmode showcmd
@@ -35,9 +34,15 @@ set nobackup writebackup
 set noswapfile noundofile
 set autoread autowrite
 set confirm
-set nomodeline nomodelineexpr
+set nomodeline
 set mouse=nvic
 
+if exists("+signcolumn")
+  set signcolumn=yes
+endif
+if exists("+modelineexpr")
+  set nomodelineexpr
+endif
 if exists("+termguicolors")
   set termguicolors
 endif
@@ -46,7 +51,7 @@ endif
 
 let g:mapleader = " "
 
-nn <silent> <M-,> <Cmd>execute "edit " . fnameescape($MYVIMRC)<CR>
+nn <silent> <M-,> :<C-U>execute "edit " . fnameescape($MYVIMRC)<CR>
 
 cno <C-A> <C-B>
 cno <C-B> <LEFT>
@@ -66,8 +71,8 @@ ino <silent> <C-N> <C-\><C-O>gj
 ino <silent> <C-P> <C-\><C-O>gk
 ino <M-x> <C-\><C-O>:
 nn <M-x> :
-nn <silent> <M-p> <Cmd>m.-2<CR>
-nn <silent> <M-n> <Cmd>m.+1<CR>
+nn <silent> <M-p> :<C-U>m.-2<CR>
+nn <silent> <M-n> :<C-U>m.+1<CR>
 xn <silent> <M-p> :<C-U>exe "'<,'>move" max([line("'<") - 2, 0])<CR>gv
 xn <silent> <M-n> :<C-U>exe "'<,'>move" min([line("'>") + 1, line("$")])<CR>gv
 
@@ -86,15 +91,23 @@ nn <M-j> <C-W>j
 nn <M-k> <C-W>k
 nn <M-l> <C-W>l
 
-nn <silent> <leader>bc <Cmd>cd %:p:h<CR>
-nn <leader>bd <Cmd>bd<CR>
-nn <leader>bn <Cmd>bn<CR>
-nn <leader>bp <Cmd>bp<CR>
-nn <leader>bh <Cmd>noh<CR>
+nn <silent> <leader>bc :<C-U>cd %:p:h<CR>
+nn <leader>bd :<C-U>bd<CR>
+nn <leader>bn :<C-U>bn<CR>
+nn <leader>bp :<C-U>bp<CR>
+nn <leader>bh :<C-U>noh<CR>
 
-nn <silent> <leader>bg <Cmd>let &bg = &bg ==# "dark" ? "light" : "dark"<CR>
+nn <silent> <leader>bg :<C-U>let &bg = &bg ==# "dark" ? "light" : "dark"<CR>
 
-nn <silent> <leader>cs <Cmd>setlocal spell! spelllang=en_us<CR>
+nn <silent> <leader>cs :<C-U>setlocal spell! spelllang=en_us<CR>
+
+if exists("+packpath") && !empty(globpath(&packpath, "pack/*/opt/comment", 1, 1))
+  packadd comment
+  nmap <leader>kc gcc
+  xmap <leader>kc gc
+endif
+nn <leader>ku <Nop>
+xn <leader>ku <Nop>
 
 " netrw
 
@@ -108,12 +121,12 @@ let g:netrw_fastbrowse = 0
 let g:netrw_timefmt = "%Y-%m-%d %H:%M"
 let g:netrw_sort_by = "name"
 
-nn <silent> <leader>op <Cmd>Explore<CR>
+nn <silent> <leader>op :<C-U>Explore<CR>
 
 augroup VimrcNetrw
   au!
   au FileType netrw setlocal nobuflisted bufhidden=wipe
-  au FileType netrw nn <buffer> <leader>op <Cmd>Rexplore<CR>
+  au FileType netrw nn <buffer> <leader>op :<C-U>Rexplore<CR>
 augroup END
 
 " Search
@@ -126,12 +139,7 @@ function! s:Grep() abort
 
   if executable("rg")
     let cmd = "rg --vimgrep --hidden -g " . shellescape("!.git/*") . " -i -f - -- ."
-    let lines = systemlist(cmd, query . "\n")
-    if v:shell_error > 1
-      echoerr "rg search failed"
-      return
-    endif
-    call setqflist([], " ", {"lines": lines, "efm": "%f:%l:%c:%m", "title": "Grep: " . query})
+    silent cgetexpr system(cmd, query . "\n")
   else
     " Escape slashes preceded by zero or an even number of backslashes.
     let pattern = substitute(query, '\\\@<!\%(\\\\\)*\zs/', '\\/', "g")
@@ -152,4 +160,4 @@ endfunction
 
 nn <leader>fb :buffer<space>
 nn <leader>ff :edit<space>**/
-nn <silent> <leader>fg <Cmd>call <SID>Grep()<CR>
+nn <silent> <leader>fg :<C-U>call <SID>Grep()<CR>
