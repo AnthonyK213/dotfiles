@@ -59,6 +59,7 @@ cno <C-F> <RIGHT>
 cno <M-b> <C-LEFT>
 cno <M-f> <C-RIGHT>
 cno <M-BS> <C-W>
+ino <M-BS> <C-W>
 ino <M-b> <C-\><C-O>b
 ino <M-f> <C-\><C-O>e<Right>
 ino <M-d> <C-\><C-O>dw
