@@ -2,6 +2,7 @@ local lib = require("nviq.util.lib")
 local lsp = require("nviq.appl.lsp")
 local kutil = require("nviq.util.k")
 local autil = require("nviq.util.a")
+local butil = require("nviq.util.b")
 
 -- Vim options
 
@@ -11,7 +12,7 @@ vim.o.mouse = "nvic"
 
 vim.keymap.set("n", "<leader>op", function()
   if vim.bo.filetype == "directory" then
-    pcall(vim.cmd.bdelete)
+    butil.bdelete()
   else
     pcall(vim.cmd.edit, ".")
   end
