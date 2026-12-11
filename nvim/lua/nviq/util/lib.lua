@@ -71,14 +71,6 @@ function M.buf_dir(bufnr)
   return vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr or 0))
 end
 
----Returns an array of listed buffer handles.
----@return integer[] bufs Loaded buffer handles.
-function M.buf_listed()
-  return vim.tbl_filter(function(h)
-    return vim.api.nvim_buf_is_loaded(h) and vim.bo[h].buflisted
-  end, vim.api.nvim_list_bufs())
-end
-
 ---Extracts the buffer handle.
 ---@param bufnr? integer
 ---@return integer

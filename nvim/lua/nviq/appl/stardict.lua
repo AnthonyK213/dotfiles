@@ -30,7 +30,9 @@ local function show(result)
   else
     local float_opts = lib.flex_float()
     float_opts.wrap = true
-    _bufnr, _winid = vim.lsp.util.open_floating_preview(contents, "markdown", float_opts)
+    vim.schedule(function()
+      _bufnr, _winid = vim.lsp.util.open_floating_preview(contents, "markdown", float_opts)
+    end)
   end
 end
 

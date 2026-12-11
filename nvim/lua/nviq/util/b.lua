@@ -2,6 +2,15 @@
 
 local M = {}
 
+---Returns an array of listed buffer handles.
+---@return integer[] bufs Loaded buffer handles.
+function M.listed_bufs()
+  return vim.tbl_filter(function(h)
+    return vim.api.nvim_buf_is_loaded(h) and vim.bo[h].buflisted
+  end, vim.api.nvim_list_bufs())
+end
+
+---Deletes current buffer and preserves the windows layout.
 function M.bdelete()
   if vim.wo.winfixbuf then
     pcall(vim.cmd.close)
