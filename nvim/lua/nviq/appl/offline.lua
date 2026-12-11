@@ -3,6 +3,7 @@ local lsp = require("nviq.appl.lsp")
 local kutil = require("nviq.util.k")
 local autil = require("nviq.util.a")
 local butil = require("nviq.util.b")
+local futil = require("nviq.util.f")
 
 -- Vim options
 
@@ -14,7 +15,11 @@ vim.keymap.set("n", "<leader>op", function()
   if vim.bo.filetype == "directory" then
     butil.bdelete()
   else
-    pcall(vim.cmd.edit, ".")
+    local dir = lib.buf_dir()
+    if not futil.is_dir(dir) then
+      dir = "."
+    end
+    pcall(vim.cmd.edit, dir)
   end
 end)
 
