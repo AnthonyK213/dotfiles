@@ -5,11 +5,33 @@ local autil = require("nviq.util.a")
 
 local M = {}
 
+local function get_rust_targets_dir()
+  return vim.fs.joinpath(vim.fn.stdpath("data"), "rust-targets")
+end
+
 ---Returns the directory stores the binaries.
 ---@param name string
 ---@return string
 local function get_release_dir(name)
-  return vim.fs.joinpath(vim.fn.stdpath("config"), "rust", name, "target/release")
+  return vim.fs.joinpath(get_rust_targets_dir(), name, "target/release")
+end
+
+---Finds all crates in this configuration.
+---@return table<string,{path:string}> crates
+local function find_crates()
+  local crates = {}
+  local crates_dir = vim.fs.joinpath(vim.fn.stdpath("config"), "rust")
+
+  for name, type_ in vim.fs.dir(crates_dir) do
+    if type_ == "directory" then
+      local dir = vim.fs.joinpath(crates_dir, name)
+      crates[name] = {
+        path = dir
+      }
+    end
+  end
+
+  return crates
 end
 
 ---Returns dynamic library path in this config.
@@ -51,55 +73,62 @@ function M.get_bin_path(name)
   return bin_path
 end
 
----Finds all crates in this configuration.
----@return table<string,{path:string}> crates
-function M.find_crates()
-  local crates = {}
-  local crates_dir = vim.fs.joinpath(vim.fn.stdpath("config"), "rust")
-
-  for name, type_ in vim.fs.dir(crates_dir) do
-    if type_ == "directory" and not vim.startswith(name, "_") then
-      local dir = vim.fs.joinpath(crates_dir, name)
-      crates[name] = {
-        path = dir
-      }
+---
+---@return string[]
+function M.get_crate_list()
+  local crates = find_crates()
+  return vim.iter(crates):map(function(k, _)
+    if vim.startswith(k, "_") then
+      return nil
     end
-  end
-
-  return crates
+    return k
+  end):totable()
 end
 
 ---Builds crates in this configuration.
----@param crates table<string,{path:string}>
-function M.build_crates(crates)
+---@param crate_list string[]
+function M.build_crates(crate_list)
   if not lib.has_exe("cargo", true) then
     return
   end
 
+  local crates = find_crates()
   if not crates or vim.tbl_isempty(crates) then
     lib.warn("No crates to build")
     return
   end
 
-  local crate_names = vim.tbl_keys(crates)
-  table.sort(crate_names)
+  -- Copy crates into rust-targets.
+  for crate_name, crate_info in pairs(crates) do
+    local dst_path = vim.fs.joinpath(get_rust_targets_dir(), crate_name)
+    local ok, err = futil.copy_dir(crate_info.path, dst_path)
+    if ok then
+      crate_info.path = dst_path
+    else
+      lib.warn("Failed to copy " .. crate_name .. ": " .. (err or ""))
+      crates[crate_name] = nil
+    end
+  end
 
   autil.task.start("rsmod.build_crates", function()
     vim.notify("Building...")
 
-    for _, crate_name in ipairs(crate_names) do
-      local result = autil.process.run({ "cargo", "build", "--release" }, {
-        cwd = crates[crate_name].path,
-        text = true,
-      })
-      if result.code == 0 then
-        vim.notify(crate_name .. ": Done")
-      else
-        local message = crate_name .. ": Failed to build the crate"
-        if result.stderr and result.stderr ~= "" then
-          message = message .. "\n" .. result.stderr
+    for _, crate_name in ipairs(crate_list) do
+      local crate_info = crates[crate_name]
+      if crate_info then
+        local result = autil.process.run({ "cargo", "build", "--release" }, {
+          cwd = crate_info.path,
+          text = true,
+        })
+        if result.code == 0 then
+          vim.notify(crate_name .. ": Done")
+        else
+          local message = crate_name .. ": Failed to build the crate"
+          if result.stderr and result.stderr ~= "" then
+            message = message .. "\n" .. result.stderr
+          end
+          lib.warn(message)
         end
-        lib.warn(message)
       end
     end
 

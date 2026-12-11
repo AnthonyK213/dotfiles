@@ -210,20 +210,19 @@ end, { desc = "Evaluate lisp expression" })
 
 vim.api.nvim_create_user_command("BuildCrates", function(tbl)
   local rsmod = require("nviq.appl.rsmod")
-  local crates = rsmod.find_crates()
+  local crates = rsmod.get_crate_list()
   local args = tbl.args
   if args:len() == 0 then
     rsmod.build_crates(crates)
-  elseif crates[args] then
-    rsmod.build_crates { [args] = crates[args] }
+  elseif vim.list_contains(crates, args) then
+    rsmod.build_crates { args }
   else
     vim.notify("Crate was not found")
   end
 end, {
   nargs = "?",
   complete = function()
-    local crates = require("nviq.appl.rsmod").find_crates()
-    return vim.tbl_keys(crates)
+    return require("nviq.appl.rsmod").get_crate_list()
   end,
   desc = "Build crates in this configuration"
 })
