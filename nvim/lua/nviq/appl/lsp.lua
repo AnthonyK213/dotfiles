@@ -102,10 +102,12 @@ function M.setup()
   end
 
   -- Turn off the annoying header insertion. Leave me alone!
-  local clangd_cmd = vim.lsp.config.clangd.cmd --[[@as string[] ]]
-  if clangd_cmd then
-    table.insert(clangd_cmd, "--header-insertion=never")
-    vim.lsp.config("clangd", { cmd = clangd_cmd })
+  if vim.lsp.config.clangd then
+    local clangd_cmd = vim.lsp.config.clangd.cmd --[[@as string[] ]]
+    if clangd_cmd then
+      table.insert(clangd_cmd, "--header-insertion=never")
+      vim.lsp.config("clangd", { cmd = clangd_cmd })
+    end
   end
 end
 
