@@ -32,7 +32,16 @@ local M = {}
 
 ---@private
 ---@type table<integer, nviq.appl.glsl.Session>
-M.tbl = {}
+local _sessions = {}
+
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  desc = "Stop glslViewer processes",
+  callback = function()
+    for bufnr in pairs(_sessions) do
+      M.stop(bufnr)
+    end
+  end,
+})
 
 ---@param session nviq.appl.glsl.Session
 ---@param data string
@@ -61,7 +70,7 @@ end
 local function notify_output(bufnr, session, lines)
   local output = table.concat(lines, "\n")
   vim.schedule(function()
-    if M.tbl[bufnr] == session then
+    if _sessions[bufnr] == session then
       vim.notify(output)
     end
   end)
@@ -71,7 +80,7 @@ end
 ---@param bufnr integer
 ---@return boolean
 function M.is_alive(bufnr)
-  local session = M.tbl[bufnr]
+  local session = _sessions[bufnr]
   return session ~= nil and not session.process:is_closing()
 end
 
@@ -104,7 +113,7 @@ function M.start(bufnr, fargs)
     stdout = function(err, data)
       if err then
         vim.schedule(function()
-          if M.tbl[bufnr] == session then
+          if _sessions[bufnr] == session then
             lib.warn("glslViewer: " .. err)
           end
         end)
@@ -114,13 +123,13 @@ function M.start(bufnr, fargs)
     end,
   }, function(_, result)
     if session.stdout_tail ~= "" then
-      if session.stdout_tail and M.tbl[bufnr] == session then
+      if session.stdout_tail and _sessions[bufnr] == session then
         vim.notify(session.stdout_tail)
       end
       session.stdout_tail = ""
     end
-    if M.tbl[bufnr] == session then
-      M.tbl[bufnr] = nil
+    if _sessions[bufnr] == session then
+      _sessions[bufnr] = nil
       if result.code == 0 then
         vim.notify("glslViewer: Exited")
       else
@@ -129,7 +138,7 @@ function M.start(bufnr, fargs)
     end
   end)
 
-  M.tbl[bufnr] = session
+  _sessions[bufnr] = session
   vim.api.nvim_buf_attach(bufnr, false, {
     on_detach = function(_, h) M.stop(h) end
   })
@@ -140,9 +149,9 @@ end
 ---@param bufnr? integer
 function M.stop(bufnr)
   bufnr = lib.bufnr(bufnr)
-  local session = M.tbl[bufnr]
+  local session = _sessions[bufnr]
   if session then
-    M.tbl[bufnr] = nil
+    _sessions[bufnr] = nil
     session.process:close()
   end
 end
@@ -166,10 +175,10 @@ function M.input(bufnr)
   end
 
   autil.task.start("glsl.input", function()
-    local session = M.tbl[bufnr]
+    local session = _sessions[bufnr]
     local data = autil.ui.input { prompt = "glslViewer > " }
     if not data or #data == 0 then return end
-    if M.tbl[bufnr] ~= session or not M.is_alive(bufnr) then
+    if _sessions[bufnr] ~= session or not M.is_alive(bufnr) then
       lib.warn("glslViewer is no longer running!")
       return
     end

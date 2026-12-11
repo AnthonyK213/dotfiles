@@ -10,7 +10,16 @@ local M = {}
 
 ---@private
 ---@type table<integer, nviq.appl.marp.Session>
-M.tbl = {}
+local _sessions = {}
+
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  desc = "Stop marp processes",
+  callback = function()
+    for bufnr in pairs(_sessions) do
+      M.stop(bufnr)
+    end
+  end,
+})
 
 ---@param bufnr integer
 ---@param session nviq.appl.marp.Session
@@ -31,7 +40,7 @@ local function read_stderr(bufnr, session, data)
 
   session.connected = true
   vim.schedule(function()
-    if M.tbl[bufnr] ~= session then
+    if _sessions[bufnr] ~= session then
       return
     end
     local _, err = vim.ui.open(url)
@@ -47,7 +56,7 @@ end
 ---@param bufnr integer
 ---@return boolean
 function M.is_alive(bufnr)
-  local session = M.tbl[bufnr]
+  local session = _sessions[bufnr]
   return session ~= nil and not session.process:is_closing()
 end
 
@@ -102,7 +111,7 @@ function M.start(bufnr)
     stderr = function(err, data)
       if err then
         vim.schedule(function()
-          if M.tbl[bufnr] == session then
+          if _sessions[bufnr] == session then
             lib.warn("Marp: " .. err)
           end
         end)
@@ -111,8 +120,8 @@ function M.start(bufnr)
       end
     end,
   }, function(_, result)
-    if M.tbl[bufnr] == session then
-      M.tbl[bufnr] = nil
+    if _sessions[bufnr] == session then
+      _sessions[bufnr] = nil
       if result.code == 0 then
         vim.notify("Marp: Exited")
       else
@@ -121,7 +130,7 @@ function M.start(bufnr)
     end
   end)
 
-  M.tbl[bufnr] = session
+  _sessions[bufnr] = session
   vim.api.nvim_buf_attach(bufnr, false, {
     on_detach = function(_, h) M.stop(h) end
   })
@@ -131,9 +140,9 @@ end
 ---@private
 function M.stop(bufnr)
   bufnr = lib.bufnr(bufnr)
-  local session = M.tbl[bufnr]
+  local session = _sessions[bufnr]
   if session then
-    M.tbl[bufnr] = nil
+    _sessions[bufnr] = nil
     session.process:close()
   end
 end
