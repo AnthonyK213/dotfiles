@@ -4,7 +4,7 @@ local autil = require("nviq.util.a")
 local M = {}
 
 ---@class nviq.appl.marp.Session
----@field process nviq.util.a.Process
+---@field job nviq.util.a.Job
 ---@field stderr_tail string
 ---@field connected boolean
 
@@ -16,7 +16,7 @@ M.tbl = {}
 ---@param session nviq.appl.marp.Session
 ---@param data string
 local function read_stderr(bufnr, session, data)
-  if session.connected then
+  if M.tbl[bufnr] ~= session or session.connected then
     return
   end
 
@@ -30,17 +30,12 @@ local function read_stderr(bufnr, session, data)
   end
 
   session.connected = true
-  vim.schedule(function()
-    if M.tbl[bufnr] ~= session then
-      return
-    end
-    local _, err = vim.ui.open(url)
-    if not err then
-      vim.notify("Marp: Connected")
-    else
-      lib.warn("Marp: Failed to connect")
-    end
-  end)
+  local _, err = vim.ui.open(url)
+  if not err then
+    vim.notify("Marp: Connected")
+  else
+    lib.warn("Marp: Failed to connect")
+  end
 end
 
 ---@private
@@ -48,7 +43,7 @@ end
 ---@return boolean
 function M.is_alive(bufnr)
   local session = M.tbl[bufnr]
-  return session ~= nil and not session.process:is_closing()
+  return session ~= nil and not session.job:is_closing()
 end
 
 ---Check if current file requires marp.
@@ -96,35 +91,34 @@ function M.start(bufnr)
     stderr_tail = "",
     connected = false,
   }
-  session.process = autil.process.start({ "marp", "--html", "--server", buf_dir }, {
+  session.job = autil.job.start({ "marp", "--html", "--server", buf_dir }, {
     cwd = buf_dir,
-    text = true,
-    stderr = function(err, data)
-      if err then
-        vim.schedule(function()
-          if M.tbl[bufnr] == session then
-            lib.warn("Marp: " .. err)
-          end
-        end)
-      elseif data then
-        read_stderr(bufnr, session, data)
+    detach = false,
+    stdin = "null",
+    on_stderr = function(_, data)
+      read_stderr(bufnr, session, table.concat(data, "\n"))
+    end,
+    on_exit = function(_, code)
+      if M.tbl[bufnr] == session then
+        M.tbl[bufnr] = nil
+        if code == 0 then
+          vim.notify("Marp: Exited")
+        else
+          lib.warn("Marp: Exited with code " .. code)
+        end
       end
     end,
-  }, function(_, result)
-    if M.tbl[bufnr] == session then
-      M.tbl[bufnr] = nil
-      if result.code == 0 then
-        vim.notify("Marp: Exited")
-      else
-        lib.warn("Marp: Exited with code " .. result.code)
-      end
-    end
-  end)
+  })
 
   M.tbl[bufnr] = session
-  vim.api.nvim_buf_attach(bufnr, false, {
+  local attached = vim.api.nvim_buf_attach(bufnr, false, {
     on_detach = function(_, h) M.stop(h) end
   })
+  if not attached then
+    M.stop(bufnr)
+    lib.warn("Marp: Failed to attach to buffer")
+    return
+  end
   vim.notify("Marp: Started")
 end
 
@@ -134,7 +128,7 @@ function M.stop(bufnr)
   local session = M.tbl[bufnr]
   if session then
     M.tbl[bufnr] = nil
-    session.process:close()
+    session.job:stop()
   end
 end
 

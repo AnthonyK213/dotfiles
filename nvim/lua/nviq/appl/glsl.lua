@@ -27,7 +27,7 @@ local _comp_list = {
 local M = {}
 
 ---@class nviq.appl.glsl.Session
----@field process nviq.util.a.Process
+---@field job nviq.util.a.Job
 ---@field stdout_tail string
 
 ---@private
@@ -55,24 +55,12 @@ local function read_lines(session, data)
   return lines
 end
 
----@param bufnr integer
----@param session nviq.appl.glsl.Session
----@param lines string[]
-local function notify_output(bufnr, session, lines)
-  local output = table.concat(lines, "\n")
-  vim.schedule(function()
-    if M.tbl[bufnr] == session then
-      vim.notify(output)
-    end
-  end)
-end
-
 ---@private
 ---@param bufnr integer
 ---@return boolean
 function M.is_alive(bufnr)
   local session = M.tbl[bufnr]
-  return session ~= nil and not session.process:is_closing()
+  return session ~= nil and not session.job:is_closing()
 end
 
 ---Start glslViewer.
@@ -97,42 +85,42 @@ function M.start(bufnr, fargs)
   }
 
   local cmd = vim.list_extend({ "glslViewer" }, fargs)
-  session.process = autil.process.start(cmd, {
+  session.job = autil.job.start(cmd, {
     cwd = lib.buf_dir(bufnr),
-    stdin = true,
-    text = true,
-    stdout = function(err, data)
-      if err then
-        vim.schedule(function()
-          if M.tbl[bufnr] == session then
-            lib.warn("glslViewer: " .. err)
-          end
-        end)
-      elseif data then
-        notify_output(bufnr, session, read_lines(session, data))
+    detach = false,
+    on_stdout = function(_, data)
+      if M.tbl[bufnr] == session then
+        local lines = read_lines(session, table.concat(data, "\n"))
+        if #lines > 0 then
+          vim.notify(table.concat(lines, "\n"))
+        end
       end
     end,
-  }, function(_, result)
-    if session.stdout_tail ~= "" then
-      if session.stdout_tail and M.tbl[bufnr] == session then
+    on_exit = function(_, code)
+      if M.tbl[bufnr] ~= session then
+        return
+      end
+      if session.stdout_tail ~= "" then
         vim.notify(session.stdout_tail)
       end
-      session.stdout_tail = ""
-    end
-    if M.tbl[bufnr] == session then
       M.tbl[bufnr] = nil
-      if result.code == 0 then
+      if code == 0 then
         vim.notify("glslViewer: Exited")
       else
-        lib.warn("glslViewer: Exited with code " .. result.code)
+        lib.warn("glslViewer: Exited with code " .. code)
       end
-    end
-  end)
+    end,
+  })
 
   M.tbl[bufnr] = session
-  vim.api.nvim_buf_attach(bufnr, false, {
+  local attached = vim.api.nvim_buf_attach(bufnr, false, {
     on_detach = function(_, h) M.stop(h) end
   })
+  if not attached then
+    M.stop(bufnr)
+    lib.warn("glslViewer: Failed to attach to buffer")
+    return
+  end
   vim.notify("glslViewer: Started")
 end
 
@@ -143,7 +131,7 @@ function M.stop(bufnr)
   local session = M.tbl[bufnr]
   if session then
     M.tbl[bufnr] = nil
-    session.process:close()
+    session.job:stop()
   end
 end
 
@@ -174,7 +162,7 @@ function M.input(bufnr)
       return
     end
     vim.notify("// > " .. data)
-    session.process:write(data .. "\n")
+    session.job:send(data .. "\n")
   end)
 end
 
