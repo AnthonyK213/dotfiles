@@ -2,35 +2,14 @@ local lib = require("nviq.util.lib")
 local lsp = require("nviq.appl.lsp")
 local kutil = require("nviq.util.k")
 local autil = require("nviq.util.a")
-local butil = require("nviq.util.b")
-local futil = require("nviq.util.f")
 
 -- Vim options
 
 vim.o.mouse = "nvic"
 
--- dir
+-- dired
 
-vim.keymap.set("n", "<leader>op", function()
-  if vim.bo.filetype == "directory" then
-    butil.bdelete()
-  else
-    local dir = lib.buf_dir()
-    if not futil.is_dir(dir) then
-      dir = "."
-    end
-    pcall(vim.cmd.edit, dir)
-  end
-end)
-
-vim.api.nvim_create_autocmd("FileType", {
-  group = vim.api.nvim_create_augroup("nviq.appl.offline.dir", { clear = true }),
-  pattern = "directory",
-  callback = function(tbl)
-    vim.bo[tbl.buf].buflisted = false
-    vim.bo[tbl.buf].bufhidden = "wipe"
-  end
-})
+require("nviq.appl.dired").setup()
 
 -- LSP
 
