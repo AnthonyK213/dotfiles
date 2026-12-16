@@ -452,11 +452,11 @@ function M.discard(root, entry, confirm)
 
   return autil.task.start("git.discard", function()
     if entry.status == "??" then
-      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path))
+      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path), { plain = true })
       vim.fs.rm(abs_path, { recursive = true })
       return 0
     elseif x == "A" then
-      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path))
+      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path), { plain = true })
       local result = autil.process.run({ "git", "rm", "-f", "--", abs_path }, {
         cwd = root,
         text = true,
@@ -466,8 +466,8 @@ function M.discard(root, entry, confirm)
       if not entry.orig_path then
         return 1
       end
-      local old_abs = vim.fs.normalize(vim.fs.joinpath(root, entry.orig_path))
-      local new_abs = vim.fs.normalize(vim.fs.joinpath(root, entry.path))
+      local old_abs = vim.fs.normalize(vim.fs.joinpath(root, entry.orig_path), { plain = true })
+      local new_abs = vim.fs.normalize(vim.fs.joinpath(root, entry.path), { plain = true })
 
       local result = autil.process.run({ "git", "reset", "HEAD", "--", old_abs, new_abs }, {
         cwd = root,
@@ -489,7 +489,7 @@ function M.discard(root, entry, confirm)
       end
       return code
     else
-      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path))
+      local abs_path = vim.fs.normalize(vim.fs.joinpath(root, entry.path), { plain = true })
       local result = autil.process.run({ "git", "checkout", "HEAD", "--", abs_path }, {
         cwd = root,
         text = true,

@@ -513,6 +513,6 @@ end, { desc = "Grep" })
 vim.keymap.set("n", "<leader>ww", function()
   local wiki_dir = _G.NVIQ.settings.path.vimwiki
   if not wiki_dir then return end
-  local index_path = vim.fs.joinpath(wiki_dir, "index.md")
+  local index_path = vim.fs.joinpath(vim.fs.normalize(wiki_dir), "index.md")
   lib.edit_file(index_path, { chdir = true, silent = true })
 end, { desc = "Open wiki index" })

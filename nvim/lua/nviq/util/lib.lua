@@ -97,7 +97,7 @@ end
 ---@param path string The file path.
 ---@param option? {chdir:boolean?, new_tab:boolean?, silent:boolean?}
 function M.edit_file(path, option)
-  path = vim.fs.normalize(path)
+  path = vim.fs.normalize(path, { plain = true })
   option = option or {}
 
   if not futil.is_file(path) then return end
@@ -105,12 +105,14 @@ function M.edit_file(path, option)
   if option.new_tab then
     vim.cmd.tabnew {
       args = { path },
-      mods = { silent = (option.silent == true) }
+      mods = { silent = (option.silent == true) },
+      magic = { file = false, bar = false },
     }
   else
     vim.cmd.edit {
       args = { path },
-      mods = { silent = (option.silent == true) }
+      mods = { silent = (option.silent == true) },
+      magic = { file = false, bar = false },
     }
   end
 
