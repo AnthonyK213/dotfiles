@@ -1,5 +1,4 @@
 local futil = require("nviq.util.f")
-local putil = require("nviq.util.p")
 local sutil = require("nviq.util.s")
 
 local M = {}
@@ -102,19 +101,12 @@ function M.edit_file(path, option)
 
   if not futil.is_file(path) then return end
 
-  if option.new_tab then
-    vim.cmd.tabnew {
-      args = { path },
-      mods = { silent = (option.silent == true) },
-      magic = { file = false, bar = false },
-    }
-  else
-    vim.cmd.edit {
-      args = { path },
-      mods = { silent = (option.silent == true) },
-      magic = { file = false, bar = false },
-    }
-  end
+  local cmd = option.new_tab and vim.cmd.tabnew or vim.cmd.edit
+  cmd {
+    args = { path },
+    mods = { silent = option.silent == true },
+    magic = { file = false, bar = false },
+  }
 
   if option.chdir then
     vim.api.nvim_set_current_dir(vim.fs.dirname(path))
@@ -130,41 +122,28 @@ function M.flex_float()
   }
 end
 
----Returns the path of the dotfile (.nvimrc, etc.).
----Searching order: stdpath("config") -> home -> ...
----Uses the last one was found.
----@param name string Name of the dotfile (with out '.' or '\_' at the start).
----@return boolean exists True if the option file exists.
----@return string? path Path to the dotfile.
+---Searches the config directory before the home directory, trying "." before "_" on Windows.
+---@param name string Dotfile name without the leading "." or "_".
+---@return boolean exists True if the dotfile exists.
+---@return string? path First matching path, or the last candidate if none exists.
 function M.get_dotfile(name)
-  local dir_table = {
+  local dirs = {
     vim.fn.stdpath("config"),
     vim.uv.os_homedir(),
   }
+  local prefixes = M.has_win() and { ".", "_" } or { "." }
+  local path
 
-  local ok_index = 0
-  local file_name
-
-  for i, dir in ipairs(dir_table) do
-    ok_index = i
-    file_name = "/." .. name
-    local file_path = dir .. file_name
-    if futil.is_file(file_path) then
-      return true, file_path
-    elseif putil.os_type() == putil.OS.Windows then
-      file_name = "/_" .. name
-      file_path = dir .. file_name
-      if futil.is_file(file_path) then
-        return true, file_path
+  for _, dir in ipairs(dirs) do
+    for _, prefix in ipairs(prefixes) do
+      path = vim.fs.joinpath(dir, prefix .. name)
+      if futil.is_file(path) then
+        return true, path
       end
     end
   end
 
-  if ok_index > 0 then
-    return false, dir_table[ok_index] .. file_name
-  else
-    return false, nil
-  end
+  return false, path
 end
 
 ---Returns the visual selections.
@@ -286,7 +265,7 @@ end
 ---Checks whether the OS is Windows.
 ---@return boolean
 function M.has_win()
-  return putil.os_type() == putil.OS.Windows
+  return vim.fn.has("win32") == 1
 end
 
 ---Decodes a json file.
