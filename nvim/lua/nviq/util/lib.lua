@@ -20,8 +20,8 @@ M.Mode = {
   O_Pending = 11,
 }
 
-local _p_word_first_half = [[\v([\]] .. [[u4e00-\]] .. [[u9fff0-9a-zA-Z_-]+)$]]
-local _p_word_last_half = [[\v^([\]] .. [[u4e00-\]] .. [[u9fff0-9a-zA-Z_-])+]]
+local _re_word_first_half = vim.regex([[\v(\k|-)+$]])
+local _re_word_last_half = vim.regex([[\v^(\k|-)+]])
 
 ---@type table<string, nviq.util.lib.Mode>
 local _mode_map = {
@@ -185,22 +185,17 @@ end
 ---@param bufnr? integer Buffer number, default 0 (current buffer).
 ---@return integer row_s Start row (0-based, inclusive).
 ---@return integer col_s Start column (0-based, inclusive).
----@return integer row_e End row (0-based, exclusive).
+---@return integer row_e End row (0-based, inclusive).
 ---@return integer col_e End column (0-based, exclusive).
 function M.get_gv_mark(bufnr)
   bufnr = bufnr or 0
-  local s_pos = vim.api.nvim_buf_get_mark(bufnr, "<")
-  local e_pos = vim.api.nvim_buf_get_mark(bufnr, ">")
-  local e_len = #vim.api.nvim_buf_get_lines(bufnr, e_pos[1] - 1, e_pos[1], true)[1]
+  local s = vim.api.nvim_buf_get_mark(bufnr, "<")
+  local e = vim.api.nvim_buf_get_mark(bufnr, ">")
+  local line = vim.api.nvim_buf_get_lines(bufnr, e[1] - 1, e[1], true)[1]
+  local col = e[2] + 1
+  local end_col = col <= #line and col + vim.str_utf_end(line, col) or #line
 
-  if e_pos[2] >= e_len then
-    e_pos[2] = math.max(0, e_len - 1)
-  end
-
-  local e_txt = vim.api.nvim_buf_get_text(bufnr, e_pos[1] - 1, e_pos[2], e_pos[1] - 1, -1, {})[1]
-  local d = #sutil.sub(e_txt, 1, 1)
-
-  return s_pos[1] - 1, s_pos[2], e_pos[1] - 1, e_pos[2] + d
+  return s[1] - 1, s[2], e[1] - 1, end_col
 end
 
 ---Returns backward/forward part of current line around the cursor.
@@ -208,20 +203,13 @@ end
 ---@return { b:string, f:string } result *b*: Half line before the cursor; *f*: Half line after the cursor.
 function M.get_half_line(half)
   half = half or 0
-
   local col = vim.api.nvim_win_get_cursor(0)[2]
   local line = vim.api.nvim_get_current_line()
-  local res = { b = "", f = "" }
 
-  if half <= 0 then
-    res.b = line:sub(1, col)
-  end
-
-  if half >= 0 then
-    res.f = line:sub(col + 1, #line)
-  end
-
-  return res
+  return {
+    b = half <= 0 and line:sub(1, col) or "",
+    f = half >= 0 and line:sub(col + 1) or "",
+  }
 end
 
 ---Returns the current mode.
@@ -236,23 +224,18 @@ end
 ---@return integer start_column Start index of the line (0-based, inclusive).
 ---@return integer end_column End index of the line (0-based, exclusive).
 function M.get_word()
-  local context = M.get_half_line()
-  local b = context.b
-  local f = context.f
-  local s_a, _ = vim.regex(_p_word_first_half):match_str(b)
-  local _, e_b = vim.regex(_p_word_last_half):match_str(f)
-  local p_a = ""
-  local p_b = ""
-  if e_b then
-    p_a = s_a and b:sub(s_a + 1) or ""
-    p_b = f:sub(1, e_b)
+  local ctx = M.get_half_line()
+  local col = #ctx.b
+  local _, len = _re_word_last_half:match_str(ctx.f)
+
+  if not len then
+    local char = sutil.sub(ctx.f, 1, 1)
+    return char, col, col + #char
   end
-  local word = p_a .. p_b
-  if word == "" then
-    word = sutil.sub(f, 1, 1)
-    p_b = word
-  end
-  return word, #b - #p_a, #b + #p_b
+
+  local start = _re_word_first_half:match_str(ctx.b) or col
+  local word = ctx.b:sub(start + 1) .. ctx.f:sub(1, len)
+  return word, start, col + len
 end
 
 ---Returns URL or path under the cursor.
@@ -362,28 +345,6 @@ function M.json_decode(path, loosely)
   return 1, nil
 end
 
----The same as `vim.ui.open`, but uses `start` on Windows by default.
----@param path string Path or URL to open.
----@param opt? { cmd: string[] } Options.
----@return vim.SystemObj? object Command object, or nil if not found.
----@return string? error Error message on failure, or nil on success.
-function M.open(path, opt)
-  if M.has_win() and not opt then
-    local option = {
-      args = { "/c", "start", "", path },
-      hide = false, -- Why is this hardcoded to true in vim.system?
-    }
-    local proc, pid
-    proc, pid = vim.uv.spawn("cmd", option, vim.schedule_wrap(function()
-      if proc then
-        proc:close()
-      end
-    end))
-    return { cmd = "cmd", pid = pid }, nil
-  end
-  return vim.ui.open(path, opt)
-end
-
 ---Locates surrounding pair in direction `dir`. Returns -1 when not found.
 ---CAVEATS: This function won't check the syntax, so imbalanced pairs in a string
 ---won't be handled correctly.
@@ -416,55 +377,6 @@ function M.set_theme(theme)
   end
 end
 
----Try-Catch-Finally.
----@param try_block function
----@return { catch: fun(catch_block: fun(ex: string)):{ finally: fun(finally_block: function) }, finally: fun(finally_block: function) }
-function M.try(try_block)
-  local status, err = true, nil
-
-  if type(try_block) == "function" then
-    status, err = xpcall(try_block, debug.traceback)
-  end
-
-  ---Finally.
-  ---@param finally_block function
-  ---@param catch_block_declared boolean
-  local finally = function(finally_block, catch_block_declared)
-    if type(finally_block) == "function" then
-      finally_block()
-    end
-
-    if not catch_block_declared and not status then
-      error(err)
-    end
-  end
-
-  ---Catch.
-  ---@param catch_block fun(ex: string)
-  ---@return { finally: fun(finally_block: function) }
-  local catch = function(catch_block)
-    local catch_block_declared = type(catch_block) == "function"
-
-    if not status and catch_block_declared then
-      local ex = err or "Unknown error"
-      catch_block(ex)
-    end
-
-    return {
-      finally = function(finally_block)
-        finally(finally_block, catch_block_declared)
-      end
-    }
-  end
-
-  return {
-    catch = catch,
-    finally = function(finally_block)
-      finally(finally_block, false)
-    end
-  }
-end
-
 ---Matches URL within a string.
 ---@param str string The string.
 ---@return string? url The matched URL.
@@ -484,17 +396,6 @@ function M.url_match(str)
         protocols[prot:lower()] == (1 - #slash) * #path and
         (colon == "" or port ~= "" and port + 0 < 65536)) then
     return url
-  end
-end
-
----Sources a vim file in config directory.
----@param file string Vim script path relative to the config directory.
-function M.vim_source(file)
-  local file_path = vim.fs.joinpath(vim.fn.stdpath("config"), file .. ".vim")
-  if futil.is_file(file_path) then
-    vim.cmd.source(file_path)
-  else
-    vim.notify("" .. file .. ".vim was not found.", vim.log.levels.WARN)
   end
 end
 

@@ -101,7 +101,7 @@ vim.keymap.set("n", "<leader>bp", "<Cmd>bp<CR>", {
 
 vim.keymap.set("n", "<leader>oe", function()
   local lib = require("nviq.util.lib")
-  lib.open(lib.buf_dir())
+  vim.ui.open(lib.buf_dir())
 end, { desc = "Open file manager" })
 
 vim.keymap.set("n", "<leader>ou", function()
@@ -111,7 +111,7 @@ vim.keymap.set("n", "<leader>ou", function()
     lib.warn("Path not found")
     return
   end
-  lib.open(path)
+  vim.ui.open(path)
 end, { desc = "Open URL or path under the cursor" })
 
 -- Search

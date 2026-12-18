@@ -103,7 +103,7 @@ packer.add {
               local cwd = oil.get_current_dir()
               if not cwd then return end
               local path = vim.fs.joinpath(cwd, entry.name)
-              require("nviq.util.lib").open(path)
+              vim.ui.open(path)
             end
           },
         },
