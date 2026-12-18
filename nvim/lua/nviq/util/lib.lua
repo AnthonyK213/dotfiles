@@ -146,18 +146,13 @@ function M.get_dotfile(name)
   return false, path
 end
 
----Returns the visual selections.
+---Returns the current Visual selection without changing modes.
 ---@return string selection Visual selection.
 function M.get_gv()
-  local mode = M.get_mode()
-  local a_bak = vim.fn.getreg("a", 1)
-  vim.cmd.normal {
-    (mode == M.Mode.Visual and "" or "gv") .. [["ay]],
-    mods = { silent = true }
-  }
-  local a_val = vim.fn.getreg("a")
-  vim.fn.setreg("a", a_bak)
-  return a_val
+  local s = vim.fn.getpos("v")
+  local e = vim.fn.getpos(".")
+  local lines = vim.fn.getregion(s, e, { type = vim.fn.mode() })
+  return table.concat(lines, "\n")
 end
 
 ---Returns the start and end positions of visual selection.
@@ -221,19 +216,14 @@ end
 ---@return string?
 function M.get_url_or_path()
   local url = M.url_match(vim.fn.expand("<cWORD>"))
-  if url then
-    return url
-  end
+  if url then return url end
 
   local path = vim.fn.expand("<cfile>")
-  if futil.is_relative(path) then
-    path = vim.fs.joinpath(M.buf_dir(), path)
-    path = vim.fs.normalize(path)
-  end
+  if path == "" then return end
 
-  if futil.exist(path) then
-    return path
-  end
+  path = vim.fs.abspath(vim.fs.normalize(path), { cwd = M.buf_dir() })
+  path = vim.fs.normalize(path, { plain = true })
+  if futil.exist(path) then return path end
 end
 
 ---Checks whether `exe` exists in path.
@@ -268,60 +258,18 @@ function M.has_win()
   return vim.fn.has("win32") == 1
 end
 
----Decodes a json file.
+---Decodes a JSON file.
 ---@param path string Path of file to decode.
----@param loosely? boolean If true, tries to ignore comment lines and trailing commas (not recommended).
----@return 0|1|2 code 0: ok, 1: json is invalid, 2: file does not exist.
----@return table? result Decode result.
+---@param loosely? boolean Allow line and block comments.
+---@return 0|1|2 code 0: ok, 1: invalid JSON, 2: file could not be read.
+---@return any result Decoded value, or nil on failure.
 function M.json_decode(path, loosely)
   local content = futil.read_all_text(path)
-  if not content then
-    return 2, nil
-  end
+  if not content then return 2, nil end
 
-  ---@type (fun(chunk: string):string)[]
-  local filters = {
-    ---Remove comment lines.
-    ---@param chunk string
-    ---@return string
-    function(chunk)
-      local lines = vim.split(chunk, "[\n\r]", {
-        plain = false,
-        trimempty = true,
-      })
-      return table.concat(vim.tbl_filter(function(v)
-        if vim.startswith(vim.trim(v), "//") then
-          return false
-        end
-        return true
-      end, lines))
-    end,
-    ---Remove trailing commas.
-    ---@param chunk string
-    ---@return string
-    ---@return integer
-    function(chunk)
-      local s = chunk:gsub(",%s*([%]%}])", "%1")
-      return s
-    end,
-  }
-
-  local ok, result;
-  local i = 0;
-  local n = #filters
-
-  while true do
-    ok, result = pcall(vim.json.decode, content)
-    if ok then
-      return 0, result
-    elseif not loosely or i == n then
-      break
-    end
-    i = i + 1
-    content = filters[i](content)
-  end
-
-  return 1, nil
+  local ok, result = pcall(vim.json.decode, content, { skip_comments = loosely or false })
+  if not ok then return 1, nil end
+  return 0, result
 end
 
 ---Locates surrounding pair in direction `dir`. Returns -1 when not found.

@@ -26,22 +26,6 @@ function M.is_dir(path)
   return (stat ~= nil) and (stat.type == "directory")
 end
 
----Checks whether `path` is a relative path.
----@param path string The path
----@return boolean
-function M.is_relative(path)
-  if jit.os == "Windows" then
-    if path:match("^%a:[\\/]") then
-      return false
-    end
-  else
-    if path:match("^/") then
-      return false
-    end
-  end
-  return true
-end
-
 ---Checks a single file name, without resolving it on disk.
 ---@param name string
 ---@return boolean
