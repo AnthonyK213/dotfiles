@@ -272,9 +272,8 @@ function M.json_decode(path, loosely)
   return 0, result
 end
 
----Locates surrounding pair in direction `dir`. Returns -1 when not found.
----CAVEATS: This function won't check the syntax, so imbalanced pairs in a string
----won't be handled correctly.
+---Locates the surrounding pair. Missing positions are -1.
+---Pairs in strings and comments are included.
 ---@param left string Left part of the pair.
 ---@param right string Right part of the pair.
 ---@return integer l_lin Line number of the left pair pos (0-based).
@@ -282,18 +281,19 @@ end
 ---@return integer r_lin Line number of the right pair pos (0-based).
 ---@return integer r_col Column number of the right pair pos (0-based).
 function M.search_pair_pos(left, right)
-  if left == right then
-    local pat = "\\v" .. M.vim_pesc(left)
-    local l_lin, l_col = unpack(vim.fn.searchpos(pat, "nbW"))
-    local r_lin, r_col = unpack(vim.fn.searchpos(pat, "ncW"))
-    return l_lin - 1, l_col - 1, r_lin - 1, r_col - 1
-  else
-    local l_pat = "\\v" .. M.vim_pesc(left)
-    local r_pat = "\\v" .. M.vim_pesc(right)
-    local l_lin, l_col = unpack(vim.fn.searchpairpos(l_pat, "", r_pat, "nbW"))
-    local r_lin, r_col = unpack(vim.fn.searchpairpos(l_pat, "", r_pat, "ncW"))
-    return l_lin - 1, l_col - 1, r_lin - 1, r_col - 1
+  local l_pat = [[\V]] .. vim.fn.escape(left, [[\]])
+  local r_pat = [[\V]] .. vim.fn.escape(right, [[\]])
+
+  local function search(flags)
+    if left == right then
+      return vim.fn.searchpos(l_pat, flags)
+    end
+    return vim.fn.searchpairpos(l_pat, "", r_pat, flags)
   end
+
+  local l = search("nbW")
+  local r = search("ncW")
+  return l[1] - 1, l[2] - 1, r[1] - 1, r[2] - 1
 end
 
 ---Sets background theme.
@@ -324,13 +324,6 @@ function M.url_match(str)
         (colon == "" or port ~= "" and port + 0 < 65536)) then
     return url
   end
-end
-
----Escapes vim regex (\\v) special characters in a string.
----@param str string The string.
----@return string result Escaped string.
-function M.vim_pesc(str)
-  return vim.fn.escape(str, " ()[]{}<>.+!@#$%^&*=\\|?~")
 end
 
 ---Notifies a warning message.
