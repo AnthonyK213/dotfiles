@@ -4,6 +4,8 @@
 (defvar my/font-family "monospace" "Default font")
 (defvar my/font-size 12 "Default font size")
 (defvar my/cjk-font-family "monospace" "Default CJK font")
+(defvar my/eglot-modes nil
+  "List of major modes in which to start Eglot automatically.")
 
 (setq custom-file (expand-file-name "custom.el" user-emacs-directory))
 (when (file-exists-p custom-file)
@@ -125,10 +127,11 @@
   (global-corfu-mode))
 
 (use-package eglot
+  :init
+  (dolist (mode my/eglot-modes)
+    (add-hook (intern (format "%s-hook" mode)) #'eglot-ensure))
   :hook
-  ((c++-mode . eglot-ensure)
-   (c-mode . eglot-ensure)
-   (eglot-managed-mode . (lambda () (eglot-inlay-hints-mode -1))))
+  (eglot-managed-mode . (lambda () (eglot-inlay-hints-mode -1)))
   :config
   (evil-define-key 'normal eglot-mode-map
     (kbd "<leader>la") 'eglot-code-actions
