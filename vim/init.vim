@@ -35,6 +35,8 @@ set noswapfile noundofile
 set autoread autowrite
 set confirm
 set nomodeline
+set nostartofline
+
 set mouse=nvic
 
 if exists("+signcolumn")
