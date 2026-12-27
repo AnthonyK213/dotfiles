@@ -258,6 +258,19 @@ function M.has_win()
   return vim.fn.has("win32") == 1
 end
 
+---Checks whether multicursor is active.
+---@param bufnr? integer
+---@return boolean
+function M.is_mc_active(bufnr)
+  bufnr = bufnr or 0
+  local ns = vim.api.nvim_get_namespaces()["nvim.multicursor"]
+  if not ns then
+    return false
+  end
+  local marks = vim.api.nvim_buf_get_extmarks(bufnr, ns, 0, -1, { limit = 1 })
+  return #marks > 0
+end
+
 ---Decodes a JSON file.
 ---@param path string Path of file to decode.
 ---@param loosely? boolean Allow line and block comments.

@@ -215,13 +215,15 @@ end
 
 function Keymap:action()
   local ok = false
-  local pair = self:pair()
-  if self.m_action == ActionType.Open then
-    ok = pair:open()
-  elseif self.m_action == ActionType.Close then
-    ok = pair:close()
-  elseif self.m_action == ActionType.CloseOpen then
-    ok = pair:closeopen()
+  if not lib.is_mc_active() then
+    local pair = self:pair()
+    if self.m_action == ActionType.Open then
+      ok = pair:open()
+    elseif self.m_action == ActionType.Close then
+      ok = pair:close()
+    elseif self.m_action == ActionType.CloseOpen then
+      ok = pair:closeopen()
+    end
   end
   if not ok then
     feed_keys(self.m_key)
@@ -260,8 +262,7 @@ end
 ---Inside a defined pair (1 character):
 ---  (|) -> feed <BS> -> |
 local function action_backs()
-  local context = lib.get_half_line()
-  if is_sur(context) then
+  if not lib.is_mc_active() and is_sur(lib.get_half_line()) then
     feed_keys(kutil.dir_key("r") .. "<BS><BS>")
   else
     feed_keys [[<BS>]]
@@ -272,8 +273,7 @@ end
 ---Inside a pair of brackets:
 ---  {|} -> feed <CR> -> {<br>|<br>}
 local function action_enter()
-  local context = lib.get_half_line()
-  if is_sur(context) then
+  if not lib.is_mc_active() and is_sur(lib.get_half_line()) then
     feed_keys [[<CR><C-\><C-O>O]]
   else
     feed_keys [[<CR>]]
@@ -286,6 +286,10 @@ end
 ---Kill a word:
 ---  Kill a word| -> feed <M-BS> -> Kill a |
 local function action_supbs()
+  if lib.is_mc_active() then
+    feed_keys [[<C-W>]]
+    return
+  end
   local context = lib.get_half_line()
   local back = context.b
   local fore = context.f
@@ -300,8 +304,6 @@ local function action_supbs()
   end
   if res[1] then
     feed_keys(string.rep(kutil.dir_key("l"), res[2]) .. string.rep("<Del>", res[2] + res[3]))
-  elseif back:match("{%s*$") and fore:match("^%s*}") then
-    feed_keys [[<C-\><C-O>"_diB]]
   else
     -- Remap here since "omap b" might be redefined.
     kutil.feedkeys([[<C-\><C-O>"_db]], "im")

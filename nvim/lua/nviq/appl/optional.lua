@@ -82,7 +82,7 @@ vim.keymap.set("i", "<Tab>", function()
   local lib = require("nviq.util.lib")
   local kutil = require("nviq.util.k")
 
-  if lib.has_filetype("markdown") then
+  if not lib.is_mc_active() and lib.has_filetype("markdown") then
     local back = lib.get_half_line(-1).b
     if is_after_md_list_item(back) then
       kutil.feedkeys("<C-\\><C-O>>>" .. string.rep(kutil.dir_key("r"), vim.bo.tabstop), "in")
@@ -96,7 +96,7 @@ vim.keymap.set("i", "<S-Tab>", function()
   local lib = require("nviq.util.lib")
   local kutil = require("nviq.util.k")
 
-  if lib.has_filetype("markdown") then
+  if not lib.is_mc_active() and lib.has_filetype("markdown") then
     local back = lib.get_half_line(-1).b
     if is_after_md_list_item(back) then
       local indent = vim.fn.indent(".")
