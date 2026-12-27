@@ -14,10 +14,6 @@
 (load-theme my/theme t)
 
 (setq inhibit-startup-screen t)
-(menu-bar-mode -1)
-(tool-bar-mode -1)
-(scroll-bar-mode -1)
-(set-fringe-mode 10)
 (savehist-mode 1)
 (save-place-mode 1)
 (global-auto-revert-mode 1)
@@ -45,6 +41,10 @@
                (body-function . select-window)))
 
 (when (display-graphic-p)
+  (menu-bar-mode -1)
+  (tool-bar-mode -1)
+  (scroll-bar-mode -1)
+  (set-fringe-mode 10)
   (set-face-attribute 'default nil
                       :family my/font-family
                       :height (* my/font-size 10))
