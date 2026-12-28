@@ -16,6 +16,8 @@
 (setq inhibit-startup-screen t)
 (savehist-mode 1)
 (save-place-mode 1)
+(setq scroll-conservatively 101)
+(setq scroll-margin 8)
 (global-auto-revert-mode 1)
 (setq-default fill-column 80)
 (global-display-fill-column-indicator-mode 1)
@@ -45,6 +47,7 @@
   (tool-bar-mode -1)
   (scroll-bar-mode -1)
   (set-fringe-mode 10)
+  (pixel-scroll-precision-mode 1)
   (set-face-attribute 'default nil
                       :family my/font-family
                       :height (* my/font-size 10))
