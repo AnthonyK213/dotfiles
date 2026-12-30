@@ -247,7 +247,17 @@ function M.task_run(task, args)
           return
         end
       else
-        lib.warn(result.stderr or "Build failed")
+        local lines = vim.split(result.stderr or "", "\n", { trimempty = true })
+        vim.fn.setqflist({}, " ", {
+          title = cmd,
+          lines = lines,
+          efm = vim.o.errorformat,
+        })
+        if #vim.fn.getqflist() > 0 then
+          vim.cmd.copen()
+        else
+          lib.warn("Build failed")
+        end
       end
     end):on_complete(function()
       if futil.is_dir(prod_dir) then
