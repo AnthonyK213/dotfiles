@@ -172,8 +172,8 @@ function M.toggle()
         format_item = function(item)
           local info = vim.b[item].term_title
           if not info then
-            local term = _term_table[item]
-            info = term:cmd()[1]
+            local cmd = _term_table[item]:cmd()
+            info = type(cmd) == "string" and cmd or cmd[1]
           end
           return string.format("[%d] %s", item, info)
         end

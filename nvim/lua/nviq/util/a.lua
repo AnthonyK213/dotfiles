@@ -234,7 +234,7 @@ end
 ---@field event string
 
 ---@class nviq.util.a.Job : vim.async.Closable
----@field private m_cmd string[]
+---@field private m_cmd string|string[]
 ---@field private m_opts table
 ---@field private m_id integer
 ---@field private m_result? nviq.util.a.JobResult
@@ -294,7 +294,7 @@ function Job:_finish(code, event)
 end
 
 ---Returns the command used to start the job.
----@return string[]
+---@return string|string[]
 function Job:cmd()
   return self.m_cmd
 end
@@ -378,7 +378,7 @@ function Job:close(callback)
 end
 
 ---@private
----@param cmd string[]
+---@param cmd string|string[]
 ---@param options? table See `jobstart-options`.
 ---@param class? table
 ---@return nviq.util.a.Job
@@ -415,7 +415,8 @@ function Job.new(cmd, options, class)
   if job.m_id == 0 then
     error("jobstart() received invalid arguments", 3)
   elseif job.m_id == -1 then
-    error("Executable was not found: " .. tostring(cmd[1]), 3)
+    local exe = type(cmd) == "string" and vim.o.shell or cmd[1]
+    error("Executable was not found: " .. tostring(exe), 3)
   end
 
   return job
@@ -435,7 +436,7 @@ function Terminal:bufnr()
 end
 
 ---@private
----@param cmd string[]
+---@param cmd string|string[]
 ---@param options? table See `jobstart-options`.
 ---@return nviq.util.a.Terminal
 function Terminal.new(cmd, options)
@@ -514,7 +515,7 @@ function M.process.run(cmd, opts, cancel_opts)
 end
 
 ---Starts a channel, PTY, or RPC job and returns its handle immediately.
----@param cmd string[]
+---@param cmd string|string[] Shell command or executable with arguments.
 ---@param opts? table See `jobstart-options`.
 ---@return nviq.util.a.Job job
 function M.job.start(cmd, opts)
@@ -523,7 +524,7 @@ end
 
 ---Starts an owned job and waits for it to exit.
 ---@async
----@param cmd string[]
+---@param cmd string|string[] Shell command or executable with arguments.
 ---@param opts? table See `jobstart-options`.
 ---@return nviq.util.a.JobResult result
 function M.job.run(cmd, opts)
@@ -531,7 +532,7 @@ function M.job.run(cmd, opts)
 end
 
 ---Starts a terminal job in a new buffer in the current window.
----@param cmd string[]
+---@param cmd string|string[] Shell command or executable with arguments.
 ---@param opts? table See `jobstart-options`.
 ---@return nviq.util.a.Terminal terminal
 function M.terminal.start(cmd, opts)
@@ -540,7 +541,7 @@ end
 
 ---Starts an owned terminal job and waits for it to exit.
 ---@async
----@param cmd string[]
+---@param cmd string|string[] Shell command or executable with arguments.
 ---@param opts? table See `jobstart-options`.
 ---@return nviq.util.a.JobResult result
 function M.terminal.run(cmd, opts)

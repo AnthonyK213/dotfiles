@@ -139,6 +139,26 @@ vim.api.nvim_create_user_command("CreateProject", function(_)
   require("nviq.appl.template"):create_project()
 end, { desc = "Create project with templates" })
 
+-- Compile
+
+vim.api.nvim_create_user_command("Compile", function(tbl)
+  local compile = require("nviq.appl.compile")
+  local action = vim.trim(tbl.args)
+  if action == "" then
+    compile.compile()
+  elseif action == "stop" then
+    compile.stop()
+  elseif action == "restart" then
+    compile.restart()
+  else
+    require("nviq.util.lib").warn("Usage: :Compile [stop|restart]")
+  end
+end, {
+  nargs = "?",
+  complete = function() return { "stop", "restart" } end,
+  desc = "Start, stop or restart compilation",
+})
+
 -- Run
 
 vim.api.nvim_create_user_command("CodeRun", function(tbl)
