@@ -33,25 +33,67 @@ local function validate_root(root)
   return true
 end
 
----Reserve each partial line's position so the streams can arrive interleaved.
+---Follow the output only if the user was already at the bottom of this list.
+---@param action "a"|"r"
+---@param what vim.fn.setqflist.what
+local function write_qflist(action, what)
+  local qf = vim.fn.getqflist({ id = 0, winid = 0, size = 0 })
+  -- Appending after the history was cleared would create a new list.
+  if qf.id ~= what.id and vim.fn.getqflist({ id = what.id }).id ~= what.id then
+    return
+  end
+  local visible = qf.id == what.id and qf.winid ~= 0
+  local row = visible and vim.api.nvim_win_get_cursor(qf.winid)[1]
+
+  vim.fn.setqflist({}, action, what)
+  if row and row >= qf.size then
+    vim.cmd.cbottom()
+  elseif row and action == "r" then
+    -- The final list no longer includes the synthetic directory line.
+    local last = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(qf.winid))
+    vim.api.nvim_win_set_cursor(qf.winid, { math.min(last, math.max(1, row - 1)), 0 })
+  end
+end
+
+---Buffer partial lines independently and append completed lines in batches.
+---@param session nviq.appl.compile.Session
+---@param spec nviq.appl.compile.Spec
 ---@param lines string[]
 ---@return fun(job_id: integer, data: string[], stream: string)
-local function output_collector(lines)
-  local pending = {}
+local function output_collector(session, spec, lines)
+  local pending = { stdout = "", stderr = "" }
+  local flushed = 0
+  local scheduled = false
+
+  local function flush()
+    scheduled = false
+    if _active ~= session or session.cancelled then
+      return
+    end
+    write_qflist("a", {
+      id = session.qfid,
+      lines = vim.list_slice(lines, flushed + 1),
+      efm = spec.efm,
+    })
+    flushed = #lines
+  end
+
   return function(_, data, stream)
-    for i, part in ipairs(data) do
-      if i == #data and part == "" then
-        return
-      end
-      local idx = pending[stream] or #lines + 1
-      local line = (lines[idx] or "") .. part
-      if i < #data then
-        lines[idx] = line:gsub("\r$", "")
-        pending[stream] = nil
-      else
-        lines[idx] = line
-        pending[stream] = idx
-      end
+    local line = pending[stream] .. data[1]
+    for i = 2, #data do
+      lines[#lines + 1] = line:gsub("\r$", "")
+      line = data[i]
+    end
+    -- At EOF the last line may have no terminating newline.
+    if #data == 1 and data[1] == "" and line ~= "" then
+      lines[#lines + 1] = line:gsub("\r$", "")
+      line = ""
+    end
+    pending[stream] = line
+
+    if not scheduled and #lines > flushed then
+      scheduled = true
+      vim.defer_fn(flush, 100)
     end
   end
 end
@@ -61,13 +103,8 @@ end
 ---@param lines string[]
 ---@param ok boolean
 ---@param code any Exit code or job error.
+---@return string status
 local function update_qflist(session, spec, lines, ok, code)
-  -- The user may have cleared the quickfix history while the job ran.
-  local id = session.qfid
-  if vim.fn.getqflist({ id = id }).id ~= id then
-    return
-  end
-
   -- Neovim keeps the synthetic %D line even with the '-' flag.
   local items = vim.fn.getqflist({ lines = lines, efm = spec.efm }).items or {}
   table.remove(items, 1)
@@ -82,7 +119,8 @@ local function update_qflist(session, spec, lines, ok, code)
     table.insert(items, { text = tostring(code), valid = 0 })
   end
   local title = ("[%s] %s"):format(status, spec.cmd)
-  vim.fn.setqflist({}, "r", { id = id, title = title, items = items })
+  write_qflist("r", { id = session.qfid, title = title, items = items })
+  return status
 end
 
 ---@param session nviq.appl.compile.Session
@@ -103,6 +141,8 @@ local function compile(spec)
     cancel(_active)
   end
   _active = session
+  -- Keep building even if there is no room for the quickfix window.
+  vim.api.nvim_win_call(0, function() vim.cmd("silent! copen") end)
 
   local lines = { ("Entering directory '%s'"):format(spec.root) }
 
@@ -112,7 +152,7 @@ local function compile(spec)
     if session.cancelled then
       return
     end
-    local collect = output_collector(lines)
+    local collect = output_collector(session, spec, lines)
     session.job = autil.job.start(spec.cmd, {
       cwd = spec.root,
       stdin = "null",
@@ -127,9 +167,10 @@ local function compile(spec)
   if current then
     _active = nil
   end
-  update_qflist(session, spec, lines, ok, code)
-  if current and vim.fn.getqflist({ id = 0 }).id == session.qfid then
-    vim.cmd.copen()
+
+  local status = update_qflist(session, spec, lines, ok, code)
+  if current then
+    vim.notify("Compilation " .. status:lower())
   end
 end
 
