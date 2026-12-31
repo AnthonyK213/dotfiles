@@ -13,8 +13,8 @@ local M = {}
 ---@class nviq.appl.run.TaskSpec
 ---@field cmd string|string[]
 ---@field args string[]
----@field mode? "term"|"qflist"|"cmdline"
----@field prod? boolean|string[]
+---@field mode? "term"|"cmdline"|"qflist"
+---@field prod? "temp"|string[] What to run after a successful qflist task. Omit to only notify.
 
 ---@alias nviq.appl.run.Recipe table<string|1, nviq.appl.run.TaskSpec>
 
@@ -24,40 +24,50 @@ local _recipe_table = {
     {
       cmd = { "clang", "gcc" },
       args = { "${file_name}", "-o", "${prod_name}/${prod_name}${prod_ext}" },
-      prod = true,
+      mode = "qflist",
+      prod = "temp",
     },
     msvc = {
       cmd = "cl",
       args = {
+        "/nologo",
         "${file_name}",
         "/Fo${prod_name}\\${prod_name}",
         "/Fe${prod_name}\\${prod_name}",
         "/Fd${prod_name}\\compiler.pdb",
       },
-      prod = true,
+      mode = "qflist",
+      prod = "temp",
     }
   },
   cpp = {
     {
       cmd = { "clang++", "g++" },
       args = { "${file_name}", "-o", "${prod_name}/${prod_name}${prod_ext}" },
-      prod = true,
+      mode = "qflist",
+      prod = "temp",
     },
     msvc = {
       cmd = "cl",
       args = {
+        "/nologo",
         "/EHsc",
         "${file_name}",
         "/Fo${prod_name}\\${prod_name}",
         "/Fe${prod_name}\\${prod_name}",
         "/Fd${prod_name}\\compiler.pdb",
       },
-      prod = true,
+      mode = "qflist",
+      prod = "temp",
     }
   },
   cs = {
-    { cmd = "dotnet", args = { "run" } },
-    clean = { cmd = "dotnet", args = { "clean" } },
+    {
+      cmd = "dotnet",
+      args = { "build", "--nologo" },
+      mode = "qflist",
+      prod = { "dotnet", "run", "--no-build" },
+    },
     test = { cmd = "dotnet", args = { "test" } },
   },
   fennel = {
@@ -72,6 +82,7 @@ local _recipe_table = {
   },
   lua = {
     { cmd = { "lua", "luajit" }, args = { "${file_name}" } },
+    luajit = { cmd = "luajit", args = { "${file_name}" } },
     nvim = {
       cmd = "luafile",
       args = { "${file_name}" },
@@ -84,6 +95,7 @@ local _recipe_table = {
     {
       cmd = "cargo",
       args = { "build", "--color=never" },
+      mode = "qflist",
       prod = { "cargo", "run" },
     },
     check = {
@@ -120,15 +132,6 @@ function M.recipe_get_options(recipe)
     end
   end
   return options
-end
-
----
----@param recipe nviq.appl.run.Recipe
----@param option? string
----@return nviq.appl.run.TaskSpec?
-function M.recipe_get_task(recipe, option)
-  local opt = option or 1
-  return recipe[opt]
 end
 
 ---Find an executable. If not found, return the first element in `cmd`.
@@ -181,16 +184,11 @@ local function term_new(cmd, options)
   end
 
   local height = vim.fn.winheight(0)
-  local win = vim.api.nvim_open_win(0, true, {
+  vim.api.nvim_open_win(0, true, {
     split  = "below",
     win    = 0,
     height = lib.clamp(math.floor(height * 0.382), 1, 15),
   })
-
-  if win == 0 then
-    lib.warn("Failed to create a new window")
-    return
-  end
 
   local ok, term = pcall(autil.terminal.start, cmd, options)
   if not ok then
@@ -200,22 +198,19 @@ local function term_new(cmd, options)
   return term
 end
 
----
 ---@param title string
----@param chunk string?
----@return boolean
-local function open_qf_list(title, chunk)
-  local lines = vim.split(chunk or "", "\n", { trimempty = true })
-  vim.fn.setqflist({}, " ", {
-    title = title,
-    lines = lines,
-    efm = vim.o.errorformat,
-  })
-  if #vim.fn.getqflist() > 0 then
-    vim.cmd.copen()
-    return true
+---@param result vim.SystemCompleted
+---@param efm string
+local function show_failure(title, result, efm)
+  local lines = vim.split(result.stderr or "", "\n", { trimempty = true })
+  vim.list_extend(lines, vim.split(result.stdout or "", "\n", { trimempty = true }))
+  if #lines == 0 then
+    lib.warn(string.format("%s failed (exit %d)", title, result.code))
+    return
   end
-  return false
+
+  vim.fn.setqflist({}, " ", { title = title, lines = lines, efm = efm })
+  vim.cmd.copen()
 end
 
 local function close_qf_list()
@@ -223,117 +218,85 @@ local function close_qf_list()
   vim.cmd.cclose()
 end
 
----
----@param task nviq.appl.run.TaskSpec
+---@param name string
+---@param dir string
+---@return string[]
+local function temp_command(name, dir)
+  if not lib.has_win() then return { vim.fs.joinpath(dir, name) } end
+  -- Handle negative return values on Windows.
+  local cmd = string.format(
+    [[".\\%s\\%s.exe & call echo [Process exited !ERRORLEVEL!] & exit /b 0"]],
+    name, name
+  )
+  return { "cmd", "/V:ON", "/c", cmd }
+end
+
+---@param cmd string[]
 ---@param args nviq.appl.run.Args
-function M.task_run(task, args)
-  local cmd = extract_cmd(task.cmd)
+---@param prod? "temp"|string[]
+local function run_qflist(cmd, args, prod)
+  if not lib.has_exe(cmd[1], true) then return end
 
-  local cmd_args = {}
-  for index, value in ipairs(task.args) do
-    local cmd_arg = extract_cmd_arg(value, args)
-    if not cmd_arg then
-      lib.warn(string.format("Unknown argument: %s", value))
+  local cwd, efm = args.file_dir, vim.o.errorformat
+  local prod_dir
+  ---@type string[]?
+  local launch
+  if type(prod) == "table" then
+    launch = prod
+  elseif prod == "temp" then
+    if not args.prod_name then
+      lib.warn("Missing temporary product name")
       return
     end
-    cmd_args[index] = cmd_arg
-  end
-
-  if task.prod == true then
-    if vim.fn.executable(cmd) == 0 then
-      lib.warn("No available compiler toolchain found")
-      return
-    end
-
-    if not args.prod_name then return end
-
-    local prod_dir = vim.fs.joinpath(args.file_dir, args.prod_name)
+    prod_dir = vim.fs.joinpath(cwd, args.prod_name)
     if futil.is_dir(prod_dir) then
       lib.warn("Directory " .. prod_dir .. " already exists")
       return
     end
     vim.fs.mkdir(prod_dir)
+    launch = temp_command(args.prod_name, prod_dir)
+  end
 
-    autil.task.start("run.build", function()
-      local result = autil.process.run(vim.list_extend({ cmd }, cmd_args), {
-        cwd = args.file_dir,
-        text = true,
-      })
-      local prod_path = vim.fs.joinpath(prod_dir, args.prod_name)
-
-      if result.code == 0 then
-        close_qf_list()
-        local run
-        if lib.has_win() then
-          -- Handle negative return value on Windows.
-          local cmd_wrap = string.format(
-            [[".\\%s\\%s.exe & call echo [Process exited !ERRORLEVEL!] & exit /b 0"]],
-            args.prod_name, args.prod_name
-          )
-          run = term_new({ "cmd", "/V:ON", "/c", cmd_wrap }, { cwd = args.file_dir })
-        else
-          run = term_new({ prod_path }, { cwd = args.file_dir })
-        end
-        if run then
-          run:wait()
-          return
-        end
-      else
-        if not open_qf_list(cmd, result.stderr) then
-          lib.warn("Build failed")
-        end
-      end
-    end):on_complete(function()
-      if futil.is_dir(prod_dir) then
-        vim.fs.rm(prod_dir, { recursive = true })
-      end
-    end)
-
-    return
-  elseif type(task.prod) == "table" then
-    if vim.fn.executable(cmd) == 0 then
-      lib.warn("No available compiler toolchain found")
+  autil.task.start("run.qflist", function()
+    local result = autil.process.run(cmd, { cwd = cwd, text = true })
+    if result.code ~= 0 then
+      show_failure(cmd[1], result, efm)
       return
     end
 
-    autil.task.start("run.build", function()
-      local result = autil.process.run(vim.list_extend({ cmd }, cmd_args), {
-        cwd = args.file_dir,
-        text = true,
-      })
-      if result.code == 0 then
-        close_qf_list()
-        local run = term_new(task.prod --[[@as string[] ]], { cwd = args.file_dir })
-        if run then
-          run:wait()
-          return
-        end
-      else
-        if not open_qf_list(cmd, result.stderr) then
-          lib.warn("Build failed")
-        end
-      end
-    end)
+    close_qf_list()
+    if launch then
+      local term = term_new(launch, { cwd = cwd })
+      if term then term:wait() end
+    else
+      vim.notify(table.concat(cmd, " ") .. " : no errors")
+    end
+  end):on_complete(function()
+    if prod_dir and futil.is_dir(prod_dir) then
+      vim.fs.rm(prod_dir, { recursive = true })
+    end
+  end)
+end
 
-    return
+---@param task nviq.appl.run.TaskSpec
+---@param args nviq.appl.run.Args
+function M.task_run(task, args)
+  local cmd = { extract_cmd(task.cmd) }
+  for _, value in ipairs(task.args) do
+    local arg = extract_cmd_arg(value, args)
+    if not arg then
+      lib.warn(string.format("Unknown argument: %s", value))
+      return
+    end
+    table.insert(cmd, arg)
   end
 
-  table.insert(cmd_args, 1, cmd)
   if task.mode == "qflist" then
-    vim.system(cmd_args, { text = true }, vim.schedule_wrap(function(obj)
-      if obj.code ~= 0 then
-        if not open_qf_list(cmd, obj.stderr) then
-          lib.warn("Build failed")
-        end
-      else
-        close_qf_list()
-        vim.notify(table.concat(cmd_args, " ") .. " : no errors")
-      end
-    end))
+    run_qflist(cmd, args, task.prod)
   elseif task.mode == "cmdline" then
-    vim.cmd(table.concat(cmd_args, " "))
+    vim.cmd(table.concat(cmd, " "))
   else
-    term_new(cmd_args, { cwd = args.file_dir })
+    term_new(cmd, { cwd = args.file_dir })
   end
 end
 
