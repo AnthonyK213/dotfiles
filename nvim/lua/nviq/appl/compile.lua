@@ -175,6 +175,7 @@ function M.compile()
     local cmd = autil.ui.input {
       prompt = "Compile command: ",
       default = _last and _last.cmd,
+      completion = "shellcmdline",
     }
     if not cmd or vim.trim(cmd) == "" then
       return

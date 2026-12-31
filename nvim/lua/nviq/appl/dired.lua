@@ -277,6 +277,7 @@ local function on_dir_read(args)
   vim.keymap.set("n", "a", function() create(buf) end, { buf = buf, desc = "Create entry" })
   vim.keymap.set("n", "dd", function() delete(buf) end, { buf = buf, desc = "Delete entry" })
   vim.keymap.set("n", "r", function() rename(buf) end, { buf = buf, desc = "Rename entry" })
+  vim.keymap.set("n", "q", function() butil.bdelete() end, { buf = buf })
   vim.b[buf].nviq_dired = true
 end
 
